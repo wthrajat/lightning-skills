@@ -46,12 +46,24 @@ Three files are generated on the signer and copied to the routing node:
 
 ## Before You Begin
 
-Before running any scripts, ask the user:
+### One-time SSH prerequisite
+
+Before starting Claude Code, paste this into a direct SSH terminal. Ubuntu's default sudoers has `Defaults use_pty`, which blocks sudo when there's no TTY — Claude Code's Bash tool runs without one.
+
+```bash
+echo "Defaults:ubuntu !use_pty" | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty && echo "Done"
+```
+
+This only needs to be run once per server.
+
+### Pre-flight (run at the start of each Claude Code session)
+
+Ask the user:
 1. Which role is this machine — **signer node** or **routing node**?
 2. Which network — **signet** (testing) or **mainnet** (production)?
 3. **Binary install** or source build? (Binary is recommended unless there's a specific reason to build from source.)
 
-Then run this pre-flight before touching any scripts:
+Then run this before touching any scripts:
 
 ```bash
 # Cache sudo credentials for the session
