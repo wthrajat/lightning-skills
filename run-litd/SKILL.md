@@ -56,7 +56,7 @@ Before starting Claude Code, paste these into a direct SSH terminal.
 echo 'Defaults:ubuntu !use_pty' | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty && echo "Done"
 ```
 
-**2. Enable passwordless sudo** — Claude can't enter a password interactively, so NOPASSWD is required.
+**2. Enable passwordless sudo** — these scripts require root to install binaries to `/usr/local/bin/`, install packages via `apt-get`, write systemd service files to `/etc/systemd/system/`, and run `systemctl` commands. Claude can't enter a password interactively, so NOPASSWD is required.
 
 ```bash
 echo 'ubuntu ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/ubuntu-nopasswd > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopasswd && echo "Done"
@@ -69,7 +69,8 @@ Both only need to be run once per server.
 Ask the user:
 1. Which role is this machine — **signer node** or **routing node**?
 2. Which network — **signet** (testing) or **mainnet** (production)?
-3. **Binary install** or source build? (Binary is recommended unless there's a specific reason to build from source.)
+
+Binary install is used by default. Only switch to source build if the user explicitly asks for it.
 
 Then run this before touching any scripts:
 
