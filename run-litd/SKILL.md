@@ -56,7 +56,7 @@ The setup scripts require root to install binaries to `/usr/local/bin/`, install
 sudo -n true 2>/dev/null && echo "OK" || echo "NEEDS_SETUP"
 ```
 
-If the output is `NEEDS_SETUP`, tell the user:
+If the output is `NEEDS_SETUP`, explain to the user why these permissions are needed — the setup scripts must install binaries to `/usr/local/bin/`, install packages via `apt-get`, write systemd service files to `/etc/systemd/system/`, and run `systemctl` commands, all of which require root. Claude cannot enter a password interactively, so passwordless sudo must be configured first. Then ask them to run the fix:
 
 > "I need you to open a new SSH terminal tab and paste these two commands, then let me know when done. This is a one-time setup for this server."
 >
