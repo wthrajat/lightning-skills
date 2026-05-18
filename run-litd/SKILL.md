@@ -48,25 +48,28 @@ Three files are generated on the signer and copied to the routing node:
 
 ## Before You Begin
 
-### One-time SSH prerequisite
+### Step 1 — Check sudo access
 
-Before starting Claude Code, paste these into a direct SSH terminal.
-
-**1. Disable `use_pty`** — Ubuntu's default sudoers blocks sudo when there's no TTY. Claude Code's Bash tool runs without one.
+The setup scripts require root to install binaries to `/usr/local/bin/`, install packages via `apt-get`, write systemd service files to `/etc/systemd/system/`, and run `systemctl` commands. Check that passwordless sudo is working before doing anything else:
 
 ```bash
-echo 'Defaults:ubuntu !use_pty' | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty && echo "Done"
+sudo -n true 2>/dev/null && echo "OK" || echo "NEEDS_SETUP"
 ```
 
-**2. Enable passwordless sudo** — these scripts require root to install binaries to `/usr/local/bin/`, install packages via `apt-get`, write systemd service files to `/etc/systemd/system/`, and run `systemctl` commands. Claude can't enter a password interactively, so NOPASSWD is required.
+If the output is `NEEDS_SETUP`, tell the user:
 
-```bash
-echo 'ubuntu ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/ubuntu-nopasswd > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopasswd && echo "Done"
-```
+> "I need you to open a new SSH terminal tab and paste these two commands, then let me know when done. This is a one-time setup for this server."
+>
+> ```bash
+> echo 'Defaults:ubuntu !use_pty' | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty && echo "Done"
+> ```
+> ```bash
+> echo 'ubuntu ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/ubuntu-nopasswd > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopasswd && echo "Done"
+> ```
 
-Both only need to be run once per server.
+Wait for the user to confirm, then re-run `sudo -n true` to verify before continuing.
 
-### Pre-flight (run at the start of each Claude Code session)
+### Step 2 — Gather setup details
 
 Ask the user:
 1. Which role is this machine — **signer node** or **routing node**?
@@ -74,7 +77,9 @@ Ask the user:
 
 Binary install is used by default. Only switch to source build if the user explicitly asks for it.
 
-Then run this before touching any scripts:
+### Step 3 — Configure Claude Code permissions
+
+Run this before touching any scripts:
 
 ```bash
 # Cache sudo credentials for the session
