@@ -44,23 +44,37 @@ Three files are generated on the signer and copied to the routing node:
 
 ---
 
-## Server Prep
+## Before You Begin
 
-Runs as root on a fresh VPS. Creates an `ubuntu` user with sudo, hardens SSH, disables root and password login.
+Before running any scripts, ask the user:
+1. Which role is this machine — **signer node** or **routing node**?
+2. Which network — **signet** (testing) or **mainnet** (production)?
+3. **Binary install** or source build? (Binary is recommended unless there's a specific reason to build from source.)
+
+Then run this pre-flight before touching any scripts:
 
 ```bash
-# Run as root
-chmod +x ${CLAUDE_SKILL_DIR}/server_setup.sh
-sudo ${CLAUDE_SKILL_DIR}/server_setup.sh
-# You will be prompted to paste SSH public keys
+# Cache sudo credentials for the session
+sudo -v
 
-# After the script, log out and back in as the new ubuntu user via SSH
-# Move the repo if needed
-sudo mv /root/run-litd/ /home/ubuntu/run-litd/
-sudo chown -R ubuntu:ubuntu /home/ubuntu/run-litd/
+# Allow Claude Code to run sudo and node commands without prompting each time
+mkdir -p .claude
+cat > .claude/settings.json << 'EOF'
+{
+  "permissions": {
+    "allow": [
+      "Bash(sudo *)",
+      "Bash(systemctl *)",
+      "Bash(journalctl *)",
+      "Bash(lncli *)",
+      "Bash(bitcoin-cli *)"
+    ]
+  }
+}
+EOF
 ```
 
-After completing this step all further scripts should be run as the `ubuntu` user with `sudo`.
+Once you have the answers, jump to the relevant section below.
 
 ---
 
