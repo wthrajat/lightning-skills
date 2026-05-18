@@ -9,6 +9,8 @@ Reference for setting up litd (Lightning Terminal) and LND on Ubuntu, including 
 
 Tested on Ubuntu 24.04 LTS. Current target versions: **bitcoind v31.0**, **litd v0.16.1-alpha**, **LND v0.20.1-beta**.
 
+Source scripts: https://github.com/HannahMR/run-litd
+
 ---
 
 ## Architecture Overview
