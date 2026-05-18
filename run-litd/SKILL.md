@@ -51,7 +51,7 @@ Three files are generated on the signer and copied to the routing node:
 Before starting Claude Code, paste this into a direct SSH terminal. Ubuntu's default sudoers has `Defaults use_pty`, which blocks sudo when there's no TTY — Claude Code's Bash tool runs without one.
 
 ```bash
-echo "Defaults:ubuntu !use_pty" | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty && echo "Done"
+echo 'Defaults:ubuntu !use_pty' | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty && echo "Done"
 ```
 
 This only needs to be run once per server.
