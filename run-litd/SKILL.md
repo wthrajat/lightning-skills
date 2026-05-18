@@ -48,13 +48,21 @@ Three files are generated on the signer and copied to the routing node:
 
 ### One-time SSH prerequisite
 
-Before starting Claude Code, paste this into a direct SSH terminal. Ubuntu's default sudoers has `Defaults use_pty`, which blocks sudo when there's no TTY — Claude Code's Bash tool runs without one.
+Before starting Claude Code, paste these into a direct SSH terminal.
+
+**1. Disable `use_pty`** — Ubuntu's default sudoers blocks sudo when there's no TTY. Claude Code's Bash tool runs without one.
 
 ```bash
 echo 'Defaults:ubuntu !use_pty' | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty && echo "Done"
 ```
 
-This only needs to be run once per server.
+**2. Enable passwordless sudo** — Claude can't enter a password interactively, so NOPASSWD is required.
+
+```bash
+echo 'ubuntu ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/ubuntu-nopasswd > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopasswd && echo "Done"
+```
+
+Both only need to be run once per server.
 
 ### Pre-flight (run at the start of each Claude Code session)
 
