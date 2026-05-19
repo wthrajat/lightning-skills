@@ -1,6 +1,6 @@
 ---
 name: run-litd
-description: "Setting up a Bitcoin Lightning node on Ubuntu using litd (Lightning Terminal) and a remote LND signer: server prep, bitcoind, standard single-node install, and the split routing-node/remote-signer architecture."
+description: "Setting up a Bitcoin Lightning node on Ubuntu using litd (Lightning Terminal). Default path: Neutrino-backed single node (fast, no bitcoind needed). Also covers bitcoind-backed routing nodes and the remote signer architecture for production."
 ---
 
 # Run litd — Node Setup & Remote Signer
@@ -37,11 +37,25 @@ Three files are generated on the signer and copied to the routing node:
 
 ---
 
+## Node Setup Options
+
+| | Neutrino (default) | bitcoind |
+|---|---|---|
+| **Bitcoin backend** | Lightweight SPV, built into LND | Full node |
+| **Disk required** | ~1 GB | 80 GB+ pruned / 800 GB+ full |
+| **Sync time** | Minutes | Hours–days |
+| **Mainnet routing** | Not recommended | ✓ |
+| **Signet / dev** | ✓ Ideal | ✓ |
+
+**Default behaviour:** unless the user explicitly asks for bitcoind or a source build, always use the Neutrino binary path.
+
+---
+
 ## Server Requirements
 
 - Ubuntu 24.04 LTS (also tested on 22.04)
 - 2+ CPU cores, 4 GB+ RAM
-- Storage: 80 GB minimum (pruned node); 800 GB+ for full mainnet node
+- Storage: ~10 GB for Neutrino; 80 GB+ for pruned bitcoind node; 800 GB+ for full mainnet node
 - For attached-disk full nodes, set `datadir=/path/to/disk` in `bitcoin.conf`
 
 ---
@@ -72,10 +86,10 @@ Wait for the user to confirm, then re-run `sudo -n true` to verify before contin
 ### Step 2 — Gather setup details
 
 Ask the user:
-1. Which role is this machine — **signer node** or **routing node**?
-2. Which network — **signet** (testing) or **mainnet** (production)?
+1. Which network — **signet** (testing) or **mainnet** (production)?
+2. Which role is this machine — **single node**, **signer node**, or **routing node**?
 
-Binary install is used by default. Only switch to source build if the user explicitly asks for it.
+**Default behaviour:** use the Neutrino binary path unless the user explicitly asks for bitcoind or a source build. Neutrino is built into LND — no separate Bitcoin node or service needed. It is ideal for signet and development but not recommended for mainnet production routing nodes due to peer dependency.
 
 ### Step 3 — Configure Claude Code permissions
 
@@ -106,7 +120,46 @@ Once you have the answers, jump to the relevant section below.
 
 ---
 
-## Bitcoind Setup
+## Neutrino Setup (Default)
+
+Neutrino is a lightweight SPV Bitcoin client built into LND — no bitcoind installation required. litd still needs its own `lit.conf` and systemd service; `neutrino_setup3.sh` handles both.
+
+### Single node (litd + Neutrino)
+
+```bash
+chmod +x ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup_binary.sh ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup3.sh
+sudo ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup_binary.sh
+```
+
+Script installs litd, generates `~/.lit/lit.conf` with Neutrino backend, `~/.lnd/wallet_password`, and pauses. Then:
+
+```bash
+# In a separate terminal — start litd manually first time
+litd
+
+# Create the LND wallet
+lncli --network=signet create        # or --network=mainnet
+# Use the password from ~/.lnd/wallet_password
+# BACK UP THE SEED PHRASE
+
+# Stop litd (Ctrl-C), then enable auto-unlock and systemd
+sudo ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup3.sh
+```
+
+### Neutrino remote signer (signer node only)
+
+For the remote signer architecture without bitcoind on the signer machine. The routing node still uses bitcoind.
+
+```bash
+chmod +x ${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh
+sudo ${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh
+```
+
+Then follow Step 2 — Transfer Files and Step 3 — Routing Node from the Remote Signer Setup section below.
+
+---
+
+## Bitcoind Setup (explicit request only)
 
 Two paths: build from source (`bitcoind_setup.sh`) or download a binary (`bitcoind_setup_binary.sh`). Both scripts are idempotent — safe to re-run if interrupted.
 
@@ -150,9 +203,9 @@ bitcoin-cli getblockchaininfo           # mainnet
 
 ---
 
-## Standard litd Setup (single node, no remote signer)
+## litd Setup with bitcoind (single node, explicit request only)
 
-Use this path for development or signet testing. For mainnet production, use the [Remote Signer Setup](#remote-signer-setup) instead.
+Use this path when the user has specifically asked for a bitcoind-backed node. For the default path, see Neutrino Setup above.
 
 ### Binary install (recommended)
 
@@ -195,8 +248,15 @@ sudo ${CLAUDE_SKILL_DIR}/litd_setup3.sh     # enables auto-unlock + systemd serv
 
 ### Step 1 — Signer Node
 
-Run on the signer machine. Bitcoind must already be installed and running.
+Two options depending on whether bitcoind is available on the signer machine:
 
+**Neutrino signer (default — no bitcoind needed):**
+```bash
+chmod +x ${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh
+sudo ${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh
+```
+
+**bitcoind signer (explicit request only — bitcoind must already be installed and running):**
 ```bash
 chmod +x ${CLAUDE_SKILL_DIR}/remote-signer/remote-signer-binary.sh
 sudo ${CLAUDE_SKILL_DIR}/remote-signer/remote-signer-binary.sh
