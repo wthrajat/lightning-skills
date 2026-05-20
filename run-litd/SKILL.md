@@ -15,25 +15,13 @@ Source scripts: https://github.com/HannahMR/run-litd
 
 ## Architecture Overview
 
-### Standard single-node setup
-
-litd runs in `integrated` mode with LND embedded. The wallet, private keys, and routing all live on one machine. Suitable for development and signet testing.
-
-### Remote signer setup (recommended for production)
-
-Two machines with distinct roles:
-
 | Role | Software | Holds keys? | Internet-exposed? |
 |------|----------|-------------|-------------------|
-| **Signer node** | LND (standalone) | Yes — wallet + private keys | No — no p2p, ideally on private network |
-| **Routing node** | litd (watch-only) | No — watch-only wallet | Yes — public Lightning node |
+| **Single node** | litd (integrated) | Yes | Yes |
+| **Signer node** | LND (standalone) | Yes — wallet + private keys | No — ideally on private network |
+| **Routing node** | litd (watch-only) | No | Yes — public Lightning node |
 
-When litd needs a signature (channel open, HTLC, etc.), it calls the signer over an authenticated gRPC connection. The signer never receives inbound connections from the internet.
-
-Three files are generated on the signer and copied to the routing node:
-- `tls.cert` → renamed to `signer-tls.cert` to avoid collision with litd's own TLS cert
-- `signer.macaroon` — minimum-permission macaroon (sign only, no funds movement)
-- `accounts.json` — xpubs used to initialise the watch-only wallet
+The remote signer architecture is recommended for production: the signer holds keys and is never internet-exposed; the routing node handles payments. Three files transfer from signer to routing node: `tls.cert` (rename to `signer-tls.cert`), `signer.macaroon`, `accounts.json`.
 
 ---
 
@@ -93,15 +81,7 @@ Ask the user:
 
 **Default behaviour:** use the Neutrino binary path unless the user explicitly asks for bitcoind or a source build. Neutrino is built into LND — no separate Bitcoin node or service needed. It is ideal for signet and development but not recommended for mainnet production routing nodes due to peer dependency.
 
-### Step 3 — Cache sudo credentials
-
-```bash
-sudo -v
-```
-
-Note: writing `.claude/settings.json` to pre-approve commands is blocked in auto-mode. It is not needed — NOPASSWD sudo (configured in Step 1) is sufficient.
-
-Once you have the answers, jump to the relevant section below.
+Once you have the answers, run `sudo -v` to cache credentials, then jump to the relevant section below.
 
 ---
 
@@ -181,88 +161,45 @@ Then follow Step 2 — Transfer Files and Step 3 — Routing Node from the Remot
 
 ---
 
-## Bitcoind Setup (explicit request only)
+## Bitcoind + litd Setup (explicit request only)
 
-Two paths: build from source (`bitcoind_setup.sh`) or download a binary (`bitcoind_setup_binary.sh`). Both scripts are idempotent — safe to re-run if interrupted.
+Use this path when the user has specifically asked for a bitcoind-backed node. Run bitcoind first, then litd.
+
+### Step 1 — bitcoind
 
 ```bash
-chmod +x ${CLAUDE_SKILL_DIR}/bitcoind_setup.sh ${CLAUDE_SKILL_DIR}/bitcoind_setup_binary.sh
+# Binary install (recommended)
+sudo ${CLAUDE_SKILL_DIR}/bitcoind_setup_binary.sh
 
 # Source build
 sudo ${CLAUDE_SKILL_DIR}/bitcoind_setup.sh
-
-# Binary install (faster)
-sudo ${CLAUDE_SKILL_DIR}/bitcoind_setup_binary.sh
 ```
 
-Both scripts prompt for mainnet or signet, generate `bitcoin.conf`, and create a systemd service. Key `bitcoin.conf` settings:
+Both scripts prompt for mainnet or signet, generate `bitcoin.conf`, and create a systemd service. Verify before continuing:
 
-```ini
-daemon=1
-disablewallet=1
-listen=0
-server=1
-txindex=0
-zmqpubrawblock=tcp://127.0.0.1:28332
-zmqpubrawtx=tcp://127.0.0.1:28333
-rpcauth=bitcoinrpc:<hashed-password>
-
-# Pruned node (recommended unless running a public node)
-prune=50000
-
-# Full node on attached disk
-# datadir=/mnt/bitcoin
-
-# Signet
-# signet=1
-```
-
-Verify bitcoind is running:
 ```bash
 bitcoin-cli -signet getblockchaininfo   # signet
 bitcoin-cli getblockchaininfo           # mainnet
 ```
 
----
+### Step 2 — litd
 
-## litd Setup with bitcoind (single node, explicit request only)
-
-Use this path when the user has specifically asked for a bitcoind-backed node. For the default path, see Neutrino Setup above.
-
-### Binary install (recommended)
-
+**Binary install (recommended):**
 ```bash
-chmod +x ${CLAUDE_SKILL_DIR}/litd_setup_binary.sh ${CLAUDE_SKILL_DIR}/litd_setup3.sh
 sudo ${CLAUDE_SKILL_DIR}/litd_setup_binary.sh
 ```
 
-Script installs litd, generates `~/.lit/lit.conf`, `~/.lnd/wallet_password`, and pauses. Then:
+Script installs litd, generates `~/.lit/lit.conf` and `~/.lnd/wallet_password`, and pauses. Then:
 
 ```bash
-# In a separate terminal — start litd manually first time
-litd
-
-# Create the LND wallet
-lncli --network=signet create        # or --network=mainnet
-# Use the password from ~/.lnd/wallet_password
-# BACK UP THE SEED PHRASE
-
-# Stop litd (Ctrl-C), then run the final script to enable auto-unlock and systemd
+litd                                          # start litd in a new terminal
+lncli --network=signet create                 # create wallet (or --network=mainnet)
+# use password from ~/.lnd/wallet_password — BACK UP THE SEED PHRASE
+# stop litd (Ctrl-C), then:
 sudo ${CLAUDE_SKILL_DIR}/litd_setup3.sh
 ```
 
-### Source build
-
-Three scripts; a new shell session is required between script 1 and 2 to pick up Go/Node paths.
-
-```bash
-chmod +x ${CLAUDE_SKILL_DIR}/litd_setup.sh ${CLAUDE_SKILL_DIR}/litd_setup2.sh ${CLAUDE_SKILL_DIR}/litd_setup3.sh
-sudo ${CLAUDE_SKILL_DIR}/litd_setup.sh      # installs Go, Node, Yarn
-# exit and start a new shell session
-sudo ${CLAUDE_SKILL_DIR}/litd_setup2.sh     # clones and builds litd
-# create wallet as above
-sudo ${CLAUDE_SKILL_DIR}/litd_setup3.sh     # enables auto-unlock + systemd service
-```
+**Source build:** `litd_setup.sh` (installs Go/Node/Yarn) → new shell → `litd_setup2.sh` (builds litd) → create wallet as above → `litd_setup3.sh`.
 
 ---
 
@@ -293,50 +230,11 @@ The script:
 6. Exports xpubs: `lncli wallet accounts list > ~/.lnd/accounts.json`
 7. Bakes a minimum-permission signing macaroon: `~/.lnd/signer.macaroon`
 
-**Immediately after the script completes:**
+**Immediately after the script completes**, back up the seed:
 
 ```bash
-# Verify the seed file exists
 cat ~/.lnd/seed_phrase.txt
-
-# Back up the 24-word seed to offline storage, then shred it
 shred -u ~/.lnd/seed_phrase.txt
-```
-
-The signing macaroon permissions (no more than these):
-```bash
-lncli bakemacaroon \
-  signer:generate signer:read signer:write \
-  uri:/walletrpc.WalletKit/DeriveNextKey \
-  uri:/walletrpc.WalletKit/DeriveKey \
-  uri:/walletrpc.WalletKit/SignPsbt \
-  uri:/walletrpc.WalletKit/FinalizePsbt \
-  --save_to ~/.lnd/signer.macaroon
-```
-
-**Signer `lnd.conf` (generated by script):**
-```ini
-[Application Options]
-nolisten=true
-rpclisten=0.0.0.0:10009
-restlisten=0.0.0.0:8080
-tlsextraip=<signer-ip>
-wallet-unlock-password-file=/home/ubuntu/.lnd/wallet_password
-wallet-unlock-allow-create=true
-debuglevel=info
-alias=<node-alias>
-
-[Bitcoin]
-bitcoin.active=1
-bitcoin.signet=1        # or bitcoin.mainnet=1
-bitcoin.node=bitcoind
-
-[Bitcoind]
-bitcoind.rpchost=127.0.0.1
-bitcoind.rpcuser=bitcoinrpc
-bitcoind.rpcpass=<password>
-bitcoind.zmqpubrawblock=tcp://127.0.0.1:28332
-bitcoind.zmqpubrawtx=tcp://127.0.0.1:28333
 ```
 
 ---
@@ -394,71 +292,7 @@ sudo ${CLAUDE_SKILL_DIR}/remote-signer/routing-node3.sh
 
 `routing-node3.sh` uncomments the wallet unlock lines in `lit.conf` and creates `litd.service`.
 
-**Source build** (two extra scripts for Go/Node/Yarn and the build itself):
-```bash
-sudo ${CLAUDE_SKILL_DIR}/remote-signer/routing-node.sh    # install Go, Node, Yarn
-# exit and start new shell
-sudo ${CLAUDE_SKILL_DIR}/remote-signer/routing-node2.sh   # build litd
-# create watch-only wallet as above
-sudo ${CLAUDE_SKILL_DIR}/remote-signer/routing-node3.sh   # enable systemd
-```
-
----
-
-## lit.conf Reference (Routing Node with Remote Signer)
-
-```ini
-# litd Settings
-enablerest=true
-httpslisten=0.0.0.0:8443
-uipassword=<ui-password>
-network=signet                  # or mainnet
-lnd-mode=integrated
-pool-mode=disable               # signet only; remove for mainnet
-loop-mode=disable               # signet only; remove for mainnet
-autopilot.disable=true          # signet only; remove for mainnet
-
-# Bitcoin
-lnd.bitcoin.active=1
-lnd.bitcoin.node=bitcoind
-lnd.bitcoind.rpchost=127.0.0.1
-lnd.bitcoind.rpcuser=bitcoinrpc
-lnd.bitcoind.rpcpass=<rpc-password>
-lnd.bitcoind.zmqpubrawblock=tcp://127.0.0.1:28332
-lnd.bitcoind.zmqpubrawtx=tcp://127.0.0.1:28333
-
-# LND — wallet unlock (commented out until after createwatchonly)
-lnd.wallet-unlock-password-file=/home/ubuntu/.lnd/wallet_password
-lnd.wallet-unlock-allow-create=true
-
-# LND — general
-lnd.debuglevel=debug
-lnd.alias=<node-alias>
-lnd.maxpendingchannels=3
-lnd.accept-keysend=true
-lnd.accept-amp=true
-lnd.rpcmiddleware.enable=true
-lnd.autopilot.active=0
-
-# LND — protocol
-lnd.protocol.simple-taproot-chans=true
-lnd.protocol.simple-taproot-overlay-chans=true
-lnd.protocol.option-scid-alias=true
-lnd.protocol.zero-conf=true
-lnd.protocol.custom-message=17
-
-# Remote Signer
-lnd.remotesigner.enable=true
-lnd.remotesigner.rpchost=<signer-ip>:10009
-lnd.remotesigner.tlscertpath=/home/ubuntu/.lnd/signer-tls.cert
-lnd.remotesigner.macaroonpath=/home/ubuntu/.lnd/signer.macaroon
-
-# Taproot Assets (optional — uncomment to enable)
-#taproot-assets.rpclisten=0.0.0.0:10029
-#taproot-assets.allow-public-uni-proof-courier=true
-#taproot-assets.allow-public-stats=true
-#taproot-assets.universe.public-access=rw
-```
+**Source build:** `routing-node.sh` (installs Go/Node/Yarn) → new shell → `routing-node2.sh` (builds litd) → create watch-only wallet as above → `routing-node3.sh`.
 
 ---
 
