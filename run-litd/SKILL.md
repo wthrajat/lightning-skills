@@ -75,10 +75,12 @@ If the output is `NEEDS_SETUP`, explain to the user why these permissions are ne
 > "I need you to open a new SSH terminal tab and paste these two commands, then let me know when done. This is a one-time setup for this server. Note that each command pipes through `sudo tee` — the `sudo` is required to write to `/etc/sudoers.d/`, so you will be prompted for your password. Do not remove `sudo` from the commands."
 >
 > ```bash
-> echo 'Defaults:ubuntu !use_pty' | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty && echo "Done"
+> echo 'Defaults:ubuntu !use_pty' | sudo tee /etc/sudoers.d/ubuntu-nopty > /dev/null
+> sudo chmod 0440 /etc/sudoers.d/ubuntu-nopty
 > ```
 > ```bash
-> echo 'ubuntu ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/ubuntu-nopasswd > /dev/null && sudo chmod 0440 /etc/sudoers.d/ubuntu-nopasswd && echo "Done"
+> echo 'ubuntu ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/ubuntu-nopasswd > /dev/null
+> sudo chmod 0440 /etc/sudoers.d/ubuntu-nopasswd
 > ```
 
 Wait for the user to confirm, then re-run `sudo -n true` to verify before continuing.
