@@ -117,7 +117,7 @@ sudo ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup_binary.sh
 
 After the script completes, tell the user to create the wallet:
 
-> "Open a new terminal tab and run `litd`. In another tab run `lncli --network=signet create` (or `--network=mainnet`). Use the password from `~/.lnd/wallet_password`. **Back up the seed phrase to offline storage.** Stop litd with Ctrl-C when done, then let me know."
+> "Open a new terminal tab and run `litd`. In another tab run `lncli --network=<network> create` (using the network you chose in Step 2). Use the password from `~/.lnd/wallet_password`. **Back up the seed phrase to offline storage.** Stop litd with Ctrl-C when done, then let me know."
 
 Wait for confirmation, then enable auto-unlock and the systemd service:
 
@@ -167,15 +167,16 @@ Use this path when the user has specifically asked for a bitcoind-backed node. R
 
 ### Step 1 — bitcoind
 
-```bash
-# Binary install (recommended)
-sudo ${CLAUDE_SKILL_DIR}/bitcoind_setup_binary.sh
+The bitcoind script generates its own RPC password via `rpcauth.py` — Claude cannot pre-generate it. Before running, tell the user:
 
-# Source build
-sudo ${CLAUDE_SKILL_DIR}/bitcoind_setup.sh
+> "The bitcoind setup script will display an RPC password. Please copy it and paste it back to me when prompted — I'll use it to configure litd. The script will also ask which network you want (signet or mainnet)."
+
+```bash
+sudo ${CLAUDE_SKILL_DIR}/bitcoind_setup_binary.sh
+# Source build alternative: sudo ${CLAUDE_SKILL_DIR}/bitcoind_setup.sh
 ```
 
-Both scripts prompt for mainnet or signet, generate `bitcoin.conf`, and create a systemd service. Verify before continuing:
+After the script completes, ask the user: "What RPC password did the script display?" Then store it — you will use it in the next step. Verify bitcoind is running before continuing:
 
 ```bash
 bitcoin-cli -signet getblockchaininfo   # signet
@@ -184,18 +185,32 @@ bitcoin-cli getblockchaininfo           # mainnet
 
 ### Step 2 — litd
 
-**Binary install (recommended):**
+**Before running the script**, ask the user for:
+- UI password (for the litd web interface)
+- Node alias
+
+Then pre-generate the config files. Read `${CLAUDE_SKILL_DIR}/litd_setup_binary.sh` to see the exact config structure, then reproduce it using the network from Before You Begin Step 2, the RPC password from Step 1 above, and the UI password and alias just collected:
+
+```bash
+mkdir -p ~/.lnd ~/.lit
+openssl rand -hex 21 > ~/.lnd/wallet_password
+chmod 600 ~/.lnd/wallet_password
+# Write ~/.lit/lit.conf via heredoc — structure is in litd_setup_binary.sh
+```
+
+Once config files exist, run the install script — it installs litd and skips the interactive config section:
+
 ```bash
 sudo ${CLAUDE_SKILL_DIR}/litd_setup_binary.sh
 ```
 
-Script installs litd, generates `~/.lit/lit.conf` and `~/.lnd/wallet_password`, and pauses. Then:
+Then tell the user to create the wallet:
+
+> "Open a new terminal tab and run `litd`. In another tab run `lncli --network=<network> create`. Use the password from `~/.lnd/wallet_password`. **Back up the seed phrase to offline storage.** Stop litd with Ctrl-C when done, then let me know."
+
+Wait for confirmation, then enable auto-unlock and the systemd service:
 
 ```bash
-litd                                          # start litd in a new terminal
-lncli --network=signet create                 # create wallet (or --network=mainnet)
-# use password from ~/.lnd/wallet_password — BACK UP THE SEED PHRASE
-# stop litd (Ctrl-C), then:
 sudo ${CLAUDE_SKILL_DIR}/litd_setup3.sh
 ```
 
@@ -210,6 +225,9 @@ sudo ${CLAUDE_SKILL_DIR}/litd_setup3.sh
 Two options depending on whether bitcoind is available on the signer machine:
 
 **Neutrino signer (default — no bitcoind needed):**
+
+Follow the pre-generation steps in the **Neutrino remote signer** section above — collect signer IP and node alias, generate `wallet_password` and `lnd.conf`, then run:
+
 ```bash
 chmod +x ${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh
 sudo ${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh
@@ -260,6 +278,19 @@ ls -la ~/.lnd/signer-tls.cert ~/.lnd/signer.macaroon ~/.lnd/accounts.json
 ### Step 3 — Routing Node
 
 Run on the routing node machine. Bitcoind must already be installed and running. All three signer files must be in `~/.lnd/` before running.
+
+**Before running the script**, the routing node script also has interactive prompts. Pre-generate the config using the same pattern as the bitcoind + litd section:
+
+1. If bitcoind was just set up on this machine, ask the user for the RPC password it generated. If bitcoind was already running, ask the user for the existing RPC password.
+2. Ask the user for: UI password, node alias. (Network is from Before You Begin Step 2; signer IP is from Step 1.)
+3. Generate config files. Read `${CLAUDE_SKILL_DIR}/remote-signer/routing-node-binary.sh` for the exact `lit.conf` structure — it includes `lnd.remotesigner.*` settings pointing at the signer IP from Step 1:
+
+```bash
+mkdir -p ~/.lnd ~/.lit
+openssl rand -hex 21 > ~/.lnd/wallet_password
+chmod 600 ~/.lnd/wallet_password
+# Write ~/.lit/lit.conf via heredoc — structure is in routing-node-binary.sh
+```
 
 **Binary install:**
 ```bash
@@ -340,6 +371,6 @@ lncli --network=signet --macaroonpath=~/.lnd/signer.macaroon \
 | `wallet-unlock-allow-create=true` causes issues | This flag is intentionally commented out in the initial config. `routing-node3.sh` uncomments it. Do not uncomment manually before the watch-only wallet is created. |
 | Signer not reachable from routing node | Check that port 10009 is open between the two machines. The signer's `lnd.conf` must have `tlsextraip=<signer-ip>` set before the wallet was initialised (TLS cert bakes the IP in). If the IP was wrong, delete `~/.lnd/tls.cert` and `~/.lnd/tls.key` and restart lnd to regenerate. |
 | Scripts fail on re-run after interruption | All scripts check existing state and skip completed steps — safe to re-run. |
-| Seed phrase not backed up | `remote-signer-binary.sh` saves the seed to `~/.lnd/seed_phrase.txt`. Back it up to offline storage and then `shred -u ~/.lnd/seed_phrase.txt` immediately. |
+| Seed phrase not backed up | Remote signer scripts save the seed to `~/.lnd/seed_phrase.txt`. Back it up to offline storage and then `shred -u ~/.lnd/seed_phrase.txt` immediately. |
 | `lncli` uses wrong macaroon/network | Always pass `--network=<mainnet|signet>` and confirm `--macaroonpath` points to the correct node's macaroon. Omitting `--network` defaults to mainnet. |
 | litd binary not found in PATH after install | Scripts install to `/usr/local/bin`. If `which litd` fails in a new shell, check that `/usr/local/bin` is in `$PATH`. Source build requires `GOPATH` to be set in `~/.profile` — start a new shell session after `routing-node.sh`. |
