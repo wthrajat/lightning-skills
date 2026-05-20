@@ -91,30 +91,13 @@ Ask the user:
 
 **Default behaviour:** use the Neutrino binary path unless the user explicitly asks for bitcoind or a source build. Neutrino is built into LND — no separate Bitcoin node or service needed. It is ideal for signet and development but not recommended for mainnet production routing nodes due to peer dependency.
 
-### Step 3 — Configure Claude Code permissions
-
-Run this before touching any scripts:
+### Step 3 — Cache sudo credentials
 
 ```bash
-# Cache sudo credentials for the session
 sudo -v
-
-# Allow Claude Code to run sudo and node commands without prompting each time
-mkdir -p .claude
-cat > .claude/settings.json << 'EOF'
-{
-  "permissions": {
-    "allow": [
-      "Bash(sudo *)",
-      "Bash(systemctl *)",
-      "Bash(journalctl *)",
-      "Bash(lncli *)",
-      "Bash(bitcoin-cli *)"
-    ]
-  }
-}
-EOF
 ```
+
+Note: writing `.claude/settings.json` to pre-approve commands is blocked in auto-mode. It is not needed — NOPASSWD sudo (configured in Step 1) is sufficient.
 
 Once you have the answers, jump to the relevant section below.
 
@@ -124,36 +107,73 @@ Once you have the answers, jump to the relevant section below.
 
 Neutrino is a lightweight SPV Bitcoin client built into LND — no bitcoind installation required. litd still needs its own `lit.conf` and systemd service; `neutrino_setup3.sh` handles both.
 
+**Important:** the setup scripts use interactive `read` prompts that Claude CLI cannot respond to. Generate the config files directly before running the scripts — each script checks for existing files and skips the interactive config section automatically.
+
 ### Single node (litd + Neutrino)
+
+This path installs litd with a Neutrino backend. litd provides the web UI and integrated LND node.
+
+**Before running the script**, ask the user for:
+- A UI password (for the litd web interface)
+- A node alias
+
+Then generate the config files using the Bash tool. Read `${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup_binary.sh` to see the exact config structure the script would produce, then reproduce it with the user's values substituted in:
+
+```bash
+mkdir -p ~/.lnd ~/.lit
+openssl rand -hex 21 > ~/.lnd/wallet_password
+chmod 600 ~/.lnd/wallet_password
+# Write ~/.lit/lit.conf via heredoc — structure is in neutrino_setup_binary.sh
+```
+
+Once the config files exist, run the install script — it installs litd and skips the interactive config section:
 
 ```bash
 chmod +x ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup_binary.sh ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup3.sh
 sudo ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup_binary.sh
 ```
 
-Script installs litd, generates `~/.lit/lit.conf` with Neutrino backend, `~/.lnd/wallet_password`, and pauses. Then:
+After the script completes, tell the user to create the wallet:
+
+> "Open a new terminal tab and run `litd`. In another tab run `lncli --network=signet create` (or `--network=mainnet`). Use the password from `~/.lnd/wallet_password`. **Back up the seed phrase to offline storage.** Stop litd with Ctrl-C when done, then let me know."
+
+Wait for confirmation, then enable auto-unlock and the systemd service:
 
 ```bash
-# In a separate terminal — start litd manually first time
-litd
-
-# Create the LND wallet
-lncli --network=signet create        # or --network=mainnet
-# Use the password from ~/.lnd/wallet_password
-# BACK UP THE SEED PHRASE
-
-# Stop litd (Ctrl-C), then enable auto-unlock and systemd
 sudo ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup3.sh
 ```
 
+---
+
 ### Neutrino remote signer (signer node only)
 
-For the remote signer architecture without bitcoind on the signer machine. The routing node still uses bitcoind.
+This path installs LND only (no litd, no web UI) and uses Neutrino as the Bitcoin backend. The routing node runs litd with bitcoind separately.
+
+**Before running the script**, ask the user for:
+- The IP address of this signer machine (the routing node connects to it over gRPC)
+- A node alias
+
+Then generate the config files using the Bash tool. Read `${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh` to see the exact config structure the script would produce, then reproduce it with the user's values substituted in:
+
+```bash
+mkdir -p ~/.lnd
+openssl rand -hex 21 > ~/.lnd/wallet_password
+chmod 600 ~/.lnd/wallet_password
+# Write ~/.lnd/lnd.conf via heredoc — structure is in remote-signer-neutrino-binary.sh
+```
+
+Once the config files exist, run the script:
 
 ```bash
 chmod +x ${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh
 sudo ${CLAUDE_SKILL_DIR}/neutrino/remote-signer-neutrino-binary.sh
 ```
+
+The script installs LND, skips config generation (files already exist), creates the `lnd` systemd service, and **automatically creates and initialises the wallet via REST** — no manual `lncli create` step needed.
+
+When the script completes, prompt the user to back up the seed:
+
+> "Your seed phrase has been saved to `~/.lnd/seed_phrase.txt`. Back it up to offline storage now — it is your only recovery option. Then delete it: `shred -u ~/.lnd/seed_phrase.txt`"
 
 Then follow Step 2 — Transfer Files and Step 3 — Routing Node from the Remote Signer Setup section below.
 
