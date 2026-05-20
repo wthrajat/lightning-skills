@@ -115,9 +115,16 @@ chmod +x ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup_binary.sh ${CLAUDE_SKILL_DI
 sudo ${CLAUDE_SKILL_DIR}/neutrino/neutrino_setup_binary.sh
 ```
 
-After the script completes, tell the user to create the wallet:
+After the install script completes, create the wallet automatically:
 
-> "Open a new terminal tab and run `litd`. In another tab run `lncli --network=<network> create` (using the network you chose in Step 2). Use the password from `~/.lnd/wallet_password`. **Back up the seed phrase to offline storage.** Stop litd with Ctrl-C when done, then let me know."
+```bash
+chmod +x ${CLAUDE_SKILL_DIR}/litd_wallet_create.sh
+sudo ${CLAUDE_SKILL_DIR}/litd_wallet_create.sh
+```
+
+This starts litd in the background, creates the wallet via the LND REST API, saves the seed to `~/.lnd/seed_phrase.txt`, and stops litd. Prompt the user to back up and delete the seed:
+
+> "Your seed phrase has been saved to `~/.lnd/seed_phrase.txt`. Back it up to offline storage now — it is your only recovery option. Then delete it: `shred -u ~/.lnd/seed_phrase.txt`"
 
 Wait for confirmation, then enable auto-unlock and the systemd service:
 
@@ -204,9 +211,16 @@ Once config files exist, run the install script — it installs litd and skips t
 sudo ${CLAUDE_SKILL_DIR}/litd_setup_binary.sh
 ```
 
-Then tell the user to create the wallet:
+After the install script completes, create the wallet automatically:
 
-> "Open a new terminal tab and run `litd`. In another tab run `lncli --network=<network> create`. Use the password from `~/.lnd/wallet_password`. **Back up the seed phrase to offline storage.** Stop litd with Ctrl-C when done, then let me know."
+```bash
+chmod +x ${CLAUDE_SKILL_DIR}/litd_wallet_create.sh
+sudo ${CLAUDE_SKILL_DIR}/litd_wallet_create.sh
+```
+
+This starts litd in the background, creates the wallet via the LND REST API, saves the seed to `~/.lnd/seed_phrase.txt`, and stops litd. Prompt the user to back up and delete the seed:
+
+> "Your seed phrase has been saved to `~/.lnd/seed_phrase.txt`. Back it up to offline storage now — it is your only recovery option. Then delete it: `shred -u ~/.lnd/seed_phrase.txt`"
 
 Wait for confirmation, then enable auto-unlock and the systemd service:
 
@@ -371,6 +385,6 @@ lncli --network=signet --macaroonpath=~/.lnd/signer.macaroon \
 | `wallet-unlock-allow-create=true` causes issues | This flag is intentionally commented out in the initial config. `routing-node3.sh` uncomments it. Do not uncomment manually before the watch-only wallet is created. |
 | Signer not reachable from routing node | Check that port 10009 is open between the two machines. The signer's `lnd.conf` must have `tlsextraip=<signer-ip>` set before the wallet was initialised (TLS cert bakes the IP in). If the IP was wrong, delete `~/.lnd/tls.cert` and `~/.lnd/tls.key` and restart lnd to regenerate. |
 | Scripts fail on re-run after interruption | All scripts check existing state and skip completed steps — safe to re-run. |
-| Seed phrase not backed up | Remote signer scripts save the seed to `~/.lnd/seed_phrase.txt`. Back it up to offline storage and then `shred -u ~/.lnd/seed_phrase.txt` immediately. |
+| Seed phrase not backed up | The remote signer scripts and `litd_wallet_create.sh` all save the seed to `~/.lnd/seed_phrase.txt`. Back it up to offline storage and then `shred -u ~/.lnd/seed_phrase.txt` immediately. |
 | `lncli` uses wrong macaroon/network | Always pass `--network=<mainnet|signet>` and confirm `--macaroonpath` points to the correct node's macaroon. Omitting `--network` defaults to mainnet. |
 | litd binary not found in PATH after install | Scripts install to `/usr/local/bin`. If `which litd` fails in a new shell, check that `/usr/local/bin` is in `$PATH`. Source build requires `GOPATH` to be set in `~/.profile` — start a new shell session after `routing-node.sh`. |
