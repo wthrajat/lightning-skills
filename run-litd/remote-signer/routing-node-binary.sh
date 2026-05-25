@@ -5,6 +5,28 @@
 
 set -e  # Exit immediately if a command exits with a non-zero status
 
+# Fetch the latest release tag from a GitHub repository
+fetch_latest_version() {
+    local repo="$1"
+    local fallback="$2"
+    local tag
+    if command -v curl &>/dev/null; then
+        tag=$(curl -sf "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"tag_name": "([^"]+)".*/\1/' || true)
+    elif command -v wget &>/dev/null; then
+        tag=$(wget -q -O- "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"tag_name": "([^"]+)".*/\1/' || true)
+    else
+        echo "[-] Warning: Neither curl nor wget available, using fallback $fallback for $repo" >&2
+        echo "$fallback"
+        return
+    fi
+    if [[ -z "$tag" ]]; then
+        echo "[-] Warning: Failed to fetch latest $repo version, using fallback $fallback" >&2
+        echo "$fallback"
+    else
+        echo "$tag"
+    fi
+}
+
 # Variables
 USER_HOME=$(eval echo ~${SUDO_USER:-$USER})
 LIT_CONF_DIR="$USER_HOME/.lit"
@@ -16,7 +38,7 @@ SIGNER_MACAROON="$LND_DIR/signer.macaroon"
 SIGNER_ACCOUNTS="$LND_DIR/accounts.json"
 SERVICE_FILE="/etc/systemd/system/litd.service"
 
-LITD_VERSION="v0.16.1-alpha"  # Version of litd to be installed
+LITD_VERSION=$(fetch_latest_version "lightninglabs/lightning-terminal" "v0.16.1-alpha")  # Version of litd to be installed
 BINARY_URL="https://github.com/lightninglabs/lightning-terminal/releases/download/$LITD_VERSION/lightning-terminal-linux-amd64-$LITD_VERSION.tar.gz"
 SIGNATURE_URL="https://github.com/lightninglabs/lightning-terminal/releases/download/$LITD_VERSION/manifest-ellemouton-$LITD_VERSION.sig"
 MANIFEST_URL="https://github.com/lightninglabs/lightning-terminal/releases/download/$LITD_VERSION/manifest-$LITD_VERSION.txt"

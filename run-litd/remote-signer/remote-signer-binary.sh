@@ -5,13 +5,35 @@
 
 set -e
 
+# Fetch the latest release tag from a GitHub repository
+fetch_latest_version() {
+    local repo="$1"
+    local fallback="$2"
+    local tag
+    if command -v curl &>/dev/null; then
+        tag=$(curl -sf "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"tag_name": "([^"]+)".*/\1/' || true)
+    elif command -v wget &>/dev/null; then
+        tag=$(wget -q -O- "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"tag_name": "([^"]+)".*/\1/' || true)
+    else
+        echo "[-] Warning: Neither curl nor wget available, using fallback $fallback for $repo" >&2
+        echo "$fallback"
+        return
+    fi
+    if [[ -z "$tag" ]]; then
+        echo "[-] Warning: Failed to fetch latest $repo version, using fallback $fallback" >&2
+        echo "$fallback"
+    else
+        echo "$tag"
+    fi
+}
+
 # Variables
 USER_HOME=$(eval echo ~${SUDO_USER:-$USER})
 LND_DIR="$USER_HOME/.lnd"
 LND_CONF_FILE="$LND_DIR/lnd.conf"
 WALLET_PASSWORD_FILE="$LND_DIR/wallet_password"
 SERVICE_FILE="/etc/systemd/system/lnd.service"
-LND_VERSION="v0.20.1-beta"
+LND_VERSION=$(fetch_latest_version "lightningnetwork/lnd" "v0.20.1-beta")
 BINARY_URL="https://github.com/lightningnetwork/lnd/releases/download/$LND_VERSION/lnd-linux-amd64-$LND_VERSION.tar.gz"
 MANIFEST_URL="https://github.com/lightningnetwork/lnd/releases/download/$LND_VERSION/manifest-$LND_VERSION.txt"
 SIGNATURE_URL="https://github.com/lightningnetwork/lnd/releases/download/$LND_VERSION/manifest-roasbeef-$LND_VERSION.sig"

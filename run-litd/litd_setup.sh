@@ -5,11 +5,33 @@
 
 set -e  # Exit on any command failure
 
+# Fetch the latest release tag from a GitHub repository
+fetch_latest_version() {
+    local repo="$1"
+    local fallback="$2"
+    local tag
+    if command -v curl &>/dev/null; then
+        tag=$(curl -sf "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"tag_name": "([^"]+)".*/\1/' || true)
+    elif command -v wget &>/dev/null; then
+        tag=$(wget -q -O- "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"tag_name": "([^"]+)".*/\1/' || true)
+    else
+        echo "[-] Warning: Neither curl nor wget available, using fallback $fallback for $repo" >&2
+        echo "$fallback"
+        return
+    fi
+    if [[ -z "$tag" ]]; then
+        echo "[-] Warning: Failed to fetch latest $repo version, using fallback $fallback" >&2
+        echo "$fallback"
+    else
+        echo "$tag"
+    fi
+}
+
 # Variables
 USER_HOME=$(eval echo ~${SUDO_USER:-$USER})
 GO_VERSION="1.23.9"
 NODE_VERSION="24.x"  # Stable Node.js version
-LITD_VERSION="v0.16.1-alpha"  # Version of litd to be installed
+LITD_VERSION=$(fetch_latest_version "lightninglabs/lightning-terminal" "v0.16.1-alpha")  # Version of litd to be installed
 
 # Ensure Go directory exists
 if [[ ! -d "$USER_HOME/go/bin" ]]; then
